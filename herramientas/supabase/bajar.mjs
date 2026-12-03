@@ -1,12 +1,13 @@
-// Baja el contenido publicado de Supabase a contenido/ (mismo formato que usa generar.mjs)
-// y las fotos que falten a fotos/. Lo corre la acción de GitHub antes de generar el sitio;
-// así contenido/ queda como copia versionada de la base.
-// Uso: SUPABASE_URL=… SUPABASE_ANON_KEY=… node herramientas/supabase/bajar.mjs
+// Baja el contenido publicado a contenido/ (mismo formato que usa generar.mjs) y las fotos que falten a fotos/,
+// desde WordPress (plugin wordpress/wannago-panel) o, si no está, desde Supabase. Lo corre la acción de GitHub
+// antes de generar el sitio; así contenido/ queda como copia versionada.
+// Uso: WORDPRESS_URL=https://cms.wannago.com.co node herramientas/supabase/bajar.mjs
+//  o:  SUPABASE_URL=… SUPABASE_ANON_KEY=… node herramientas/supabase/bajar.mjs
 import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 
-const { SUPABASE_URL: url, SUPABASE_ANON_KEY: clave } = process.env;
-if (!url || !clave) {
-  console.log('Supabase no está conectado: se usa contenido/ tal como está.');
+const { SUPABASE_URL: url, SUPABASE_ANON_KEY: clave, WORDPRESS_URL: wp } = process.env;
+if (!wp && (!url || !clave)) {
+  console.log('Ni WordPress ni Supabase están conectados: se usa contenido/ tal como está.');
   process.exit(0);
 }
 
@@ -18,11 +19,21 @@ const leer = async (tabla, consulta) => {
 const guardar = (ruta, datos) => writeFileSync(ruta, JSON.stringify(datos, null, 2) + '\n');
 const sin = (o, ...claves) => Object.fromEntries(Object.entries(o).filter(([k]) => !claves.includes(k)));
 
-const paginas = await leer('paginas', 'select=id,contenido');
-const temporadas = await leer('temporadas', 'select=*&order=orden');
-const cuadros = await leer('cuadros', 'select=destino,aviso&order=orden');
-const destinos = await leer('destinos', 'select=*&publicado=is.true&order=orden');
-const blog = await leer('blog', 'select=*&publicado=is.true&order=fecha.desc');
+const desdeWP = async () => {
+  const r = await fetch(wp.replace(/\/$/, '') + '/wp-json/wannago/v1/contenido', { headers: { 'User-Agent': 'wannago-sitio' } });
+  if (!r.ok) throw new Error(`WordPress: ${r.status} ${(await r.text()).slice(0, 200)}`);
+  const d = await r.json();
+  return { ...d, cuadros: d.cuadros.map(({ destino, aviso }) => ({ destino, aviso })), foto: f => d.fotos + encodeURIComponent(f) };
+};
+const desdeSupabase = async () => ({
+  paginas: await leer('paginas', 'select=id,contenido'),
+  temporadas: await leer('temporadas', 'select=*&order=orden'),
+  cuadros: await leer('cuadros', 'select=destino,aviso&order=orden'),
+  destinos: await leer('destinos', 'select=*&publicado=is.true&order=orden'),
+  blog: await leer('blog', 'select=*&publicado=is.true&order=fecha.desc'),
+  foto: f => `${url}/storage/v1/object/public/fotos/${encodeURIComponent(f)}`,
+});
+const { paginas, temporadas, cuadros, destinos, blog, foto } = await (wp ? desdeWP() : desdeSupabase());
 
 for (const p of paginas) guardar(`contenido/paginas/${p.id}.json`, p.contenido);
 guardar('contenido/viajes.json', {
@@ -44,9 +55,9 @@ const usadas = new Set([...temporadas.map(t => t.foto), ...destinos.flatMap(d =>
 let nuevas = 0;
 for (const f of usadas) {
   if (existsSync('fotos/' + f)) continue;
-  const r = await fetch(`${url}/storage/v1/object/public/fotos/${encodeURIComponent(f)}`);
+  const r = await fetch(foto(f));
   if (!r.ok) throw new Error(`No se pudo bajar la foto ${f}: ${r.status}`);
   writeFileSync('fotos/' + f, Buffer.from(await r.arrayBuffer()));
   nuevas++;
 }
-console.log(`Supabase → contenido: ${paginas.length} páginas, ${destinos.length} destinos, ${blog.length} entradas de blog, ${temporadas.length} temporadas, ${cuadros.length} cuadros, ${nuevas} fotos nuevas`);
+console.log(`${wp ? 'WordPress' : 'Supabase'} → contenido: ${paginas.length} páginas, ${destinos.length} destinos, ${blog.length} entradas de blog, ${temporadas.length} temporadas, ${cuadros.length} cuadros, ${nuevas} fotos nuevas`);

@@ -1,15 +1,20 @@
-// Panel Wanna Go · edita en Supabase el contenido del sitio y pide publicarlo.
-// Guardar cambia la base de datos; «Publicar cambios» regenera el sitio en GitHub (2 a 3 minutos).
-// Con ?demo se prueba sin Supabase: lee demo.json (el contenido actual) y no guarda nada.
+// Panel Wanna Go · edita el contenido del sitio y pide publicarlo.
+// Guarda en WordPress (dentro del plugin wordpress/wannago-panel, con window.WG_WP) o en Supabase.
+// Guardar cambia los datos; «Publicar cambios» regenera el sitio en GitHub (2 a 3 minutos).
+// Con ?demo se prueba sin servidor: lee demo.json (el contenido actual) y no guarda nada.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm';
 import { PAGINAS } from './esquema.js?v=6';
 
-const CFG = window.WG_SUPABASE || {};
+const WP = window.WG_WP;
+const CFG = WP || window.WG_SUPABASE || {};
 const DEMO = new URLSearchParams(location.search).has('demo');
-const SITIO = new URL('../', location.href).href;
+// Con WordPress listo, el panel viejo (/admin) manda a WordPress
+if (window.WG_CMS && !WP && !DEMO) location.replace(window.WG_CMS);
+const SITIO = CFG.sitio || new URL('../', location.href).href;
+const LOGO = new URL('logo.svg', import.meta.url).href;
 // Si se llega desde el correo de invitación o de «olvidé mi contraseña», hay que crear una contraseña nueva
 const CREAR_CLAVE = /type=(invite|recovery)/.test(location.hash);
-const sb = CFG.url && CFG.clave && !DEMO ? createClient(CFG.url, CFG.clave) : null;
+const sb = !WP && CFG.url && CFG.clave && !DEMO ? createClient(CFG.url, CFG.clave) : null;
 const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
 
 // ---------- utilidades ----------
@@ -41,7 +46,7 @@ const bi = () => ({ es: '', en: '' });
 const raiz = f => (f || '').replace(/\.[a-z]+$/i, '');
 const demoFotos = {};
 const fotoURL = f => demoFotos[f] || `${SITIO}fotos/${raiz(f)}-800.webp`;
-const fotoRespaldo = f => (CFG.url ? `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(f)}` : '');
+const fotoRespaldo = f => (WP ? WP.fotos + encodeURIComponent(f) : CFG.url ? `${CFG.url}/storage/v1/object/public/fotos/${encodeURIComponent(f)}` : '');
 const limpio = nombre => nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
   .replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '');
 const boton = (texto, fn, { off, cls = 'mini', titulo } = {}) => h('button', { type: 'button', class: cls, onclick: fn, disabled: off, title: titulo, 'aria-label': titulo }, texto);
@@ -51,9 +56,11 @@ const miniatura = f => {
   return img;
 };
 
-// ---------- datos: Supabase o demo ----------
+// ---------- datos: WordPress, Supabase o demo ----------
 
-const api = sb ? {
+const ordenar = (filas, orden, desc) => filas.sort((a, b) => ((a[orden] > b[orden]) - (a[orden] < b[orden])) * (desc ? -1 : 1));
+
+const api = WP ? wpApi() : sb ? {
   async listar(t, orden = 'orden', desc = false) {
     const { data, error } = await sb.from(t).select('*').order(orden, { ascending: !desc });
     if (error) throw error;
@@ -88,6 +95,33 @@ const api = sb ? {
   },
 } : demoApi();
 
+// API del plugin de WordPress (wp-json/wannago/v1), con la sesión de WordPress
+function wpApi() {
+  const pedir = async (ruta, cuerpo) => {
+    const json = cuerpo && !(cuerpo instanceof FormData);
+    const r = await fetch(WP.rest + ruta, {
+      method: cuerpo ? 'POST' : 'GET', credentials: 'same-origin', body: json ? JSON.stringify(cuerpo) : cuerpo,
+      headers: { 'X-WP-Nonce': WP.nonce, ...(json && { 'Content-Type': 'application/json' }) },
+    });
+    const datos = await r.json().catch(() => ({}));
+    if (r.status === 401 || r.status === 403) throw new Error('Tu sesión de WordPress se cerró: recarga la página y vuelve a entrar.');
+    if (!r.ok) throw new Error(datos.message || `Error ${r.status}`);
+    return datos;
+  };
+  return {
+    listar: async (t, orden = 'orden', desc = false) => ordenar(await pedir('tabla/' + t), orden, desc),
+    guardar: (t, filas, nuevo) => pedir('tabla/' + t, { filas: [].concat(filas), nuevo: !!nuevo }),
+    borrar: (t, col, val) => pedir(`tabla/${t}/borrar`, { col, val }),
+    cuadros: lista => pedir('cuadros', { lista }),
+    async subir(archivo) {
+      const f = new FormData();
+      f.append('foto', archivo, limpio(archivo.name));
+      return (await pedir('foto', f)).nombre;
+    },
+    publicar: () => pedir('publicar', {}),
+  };
+}
+
 function demoApi() {
   let db;
   const cargar = async () => {
@@ -111,7 +145,7 @@ function demoApi() {
   return {
     async listar(t, orden = 'orden', desc = false) {
       const d = await cargar();
-      return copia(d[t]).sort((a, b) => ((a[orden] > b[orden]) - (a[orden] < b[orden])) * (desc ? -1 : 1));
+      return ordenar(copia(d[t]), orden, desc);
     },
     async guardar(t, filas, nuevo) {
       const d = await cargar(), k = clave(t);
@@ -548,13 +582,14 @@ async function publicar(e) {
 function panel(usuario) {
   app.replaceChildren(
     h('header', { class: 'top' },
-      h('div', { class: 'marca' }, h('img', { src: 'logo.svg', alt: '' }), h('b', {}, 'Wanna Go'), h('span', {}, 'Panel')),
+      h('div', { class: 'marca' }, h('img', { src: LOGO, alt: '' }), h('b', {}, 'Wanna Go'), h('span', {}, 'Panel')),
       h('div', { class: 'top-acc' },
         DEMO && h('span', { class: 'chip' }, 'Modo demo'),
         h('span', { class: 'quien' }, usuario),
         h('a', { class: 'btn sec claro', href: SITIO, target: '_blank', rel: 'noopener' }, 'Ver sitio'),
         boton('Publicar cambios', publicar, { cls: 'btn rojo' }),
-        sb && boton('Salir', () => sb.auth.signOut(), { cls: 'btn sec claro' }))),
+        sb && boton('Salir', () => sb.auth.signOut(), { cls: 'btn sec claro' }),
+        WP && h('a', { class: 'btn sec claro', href: WP.salir }, 'Salir'))),
     h('div', { class: 'cuerpo' },
       h('nav', { class: 'lado', 'aria-label': 'Secciones' }, VISTAS.map(([k, t]) => h('a', { href: '#' + k, 'data-k': k }, t))),
       h('main', { id: 'vista' })),
@@ -565,7 +600,7 @@ addEventListener('hashchange', () => document.getElementById('vista') && ir());
 
 // ---------- acceso ----------
 
-const tarjeta = (...hijos) => app.replaceChildren(h('div', { class: 'acceso' }, h('div', { class: 'tarjeta' }, h('img', { src: 'logo.svg', alt: '' }), ...hijos)));
+const tarjeta = (...hijos) => app.replaceChildren(h('div', { class: 'acceso' }, h('div', { class: 'tarjeta' }, h('img', { src: LOGO, alt: '' }), ...hijos)));
 
 function acceso(mensaje = '') {
   const email = h('input', { id: 'email', type: 'email', required: true, autocomplete: 'username', placeholder: 'tu@correo.com' });
@@ -615,6 +650,7 @@ function crearClave(sesion, alTerminar) {
 }
 
 if (DEMO) panel('demo');
+else if (WP) panel(WP.usuario);
 else if (!sb) {
   tarjeta(h('h1', {}, 'Panel Wanna Go'),
     h('p', {}, 'El panel está listo, pero falta conectar el proyecto de Supabase (admin/config.js).'),

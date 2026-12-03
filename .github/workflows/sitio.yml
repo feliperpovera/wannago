@@ -43,8 +43,9 @@ jobs:
         with:
           node-version: 22
 
-      - name: Bajar contenido de Supabase
+      - name: Bajar contenido (WordPress o Supabase)
         env:
+          WORDPRESS_URL: ${{ vars.WORDPRESS_URL }}
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
         run: npm run -s bajar

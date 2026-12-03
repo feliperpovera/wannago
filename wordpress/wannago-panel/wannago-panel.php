@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wanna Go · Panel
  * Description: Panel para editar wannago.com.co (textos, fotos, viajes, destinos y blog) y publicar los cambios. WordPress solo guarda el contenido: la web la arma GitHub y la sube a Hostinger.
- * Version: 1.0.1
+ * Version: 1.0.2
  * Requires PHP: 7.4
  * Author: Wanna Go Colombia
  */
@@ -13,7 +13,7 @@
 
 defined('ABSPATH') || exit;
 
-const WG_VERSION = '1.0.1';
+const WG_VERSION = '1.0.2';
 const WG_TABLAS = ['paginas', 'temporadas', 'cuadros', 'destinos', 'blog', 'publicaciones', 'solicitudes'];
 const WG_EDITABLES = ['paginas', 'temporadas', 'destinos', 'blog'];
 const WG_PERMISO = 'edit_pages'; // editores y administradores
@@ -39,6 +39,23 @@ function wg_fotos_dir() {
 	$u = wp_upload_dir();
 	return ['dir' => $u['basedir'] . '/wannago/', 'url' => $u['baseurl'] . '/wannago/'];
 }
+
+// ---------- mantenimiento: que funcione solo por años ----------
+
+// Actualizaciones automáticas de WordPress (también las versiones grandes), plugins, temas y traducciones
+add_filter('allow_major_auto_core_updates', '__return_true');
+add_filter('auto_update_plugin', '__return_true');
+add_filter('auto_update_theme', '__return_true');
+add_filter('auto_update_translation', '__return_true');
+
+// Este WordPress solo es el panel: fuera de Google, y quien entre a la portada va a la web real
+add_filter('wp_robots', 'wp_robots_no_robots');
+add_action('template_redirect', function () {
+	if (!is_admin() && !wp_doing_ajax() && !(defined('REST_REQUEST') && REST_REQUEST)) {
+		wp_redirect(get_option('wg_sitio', 'https://wannago.com.co/'), 302);
+		exit;
+	}
+});
 
 // ---------- contenido inicial: al activar, si está vacío, carga semilla.json (el contenido actual del sitio) ----------
 

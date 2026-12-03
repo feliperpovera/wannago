@@ -2,7 +2,6 @@
 // Guarda en WordPress (dentro del plugin wordpress/wannago-panel, con window.WG_WP) o en Supabase.
 // Guardar cambia los datos; «Publicar cambios» regenera el sitio en GitHub (2 a 3 minutos).
 // Con ?demo se prueba sin servidor: lee demo.json (el contenido actual) y no guarda nada.
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm';
 import { PAGINAS } from './esquema.js?v=6';
 
 const WP = window.WG_WP;
@@ -14,7 +13,9 @@ const SITIO = CFG.sitio || new URL('../', location.href).href;
 const LOGO = new URL('logo.svg', import.meta.url).href;
 // Si se llega desde el correo de invitación o de «olvidé mi contraseña», hay que crear una contraseña nueva
 const CREAR_CLAVE = /type=(invite|recovery)/.test(location.hash);
-const sb = !WP && CFG.url && CFG.clave && !DEMO ? createClient(CFG.url, CFG.clave) : null;
+// Supabase solo se descarga si se usa: el panel de WordPress no depende de ningún servicio externo
+const sb = !WP && CFG.url && CFG.clave && !DEMO
+  ? (await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/+esm')).createClient(CFG.url, CFG.clave) : null;
 const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
 
 // ---------- utilidades ----------

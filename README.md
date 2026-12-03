@@ -6,13 +6,24 @@ Sitio de la agencia de turismo receptivo **Wanna Go Colombia** (Medellín) con s
 |---|---|
 | Sitio (en Hostinger) | https://wannago.com.co/ |
 | Landing de Marruecos | https://wannago.com.co/marruecos/ |
-| Panel de edición | https://wannago.com.co/admin/ |
+| Panel de edición (WordPress) | https://cms.wannago.com.co/wp-admin/ → menú «Wanna Go» (wannago.com.co/admin redirige allá) |
 | Panel en modo demo (no guarda) | https://wannago.com.co/admin/?demo |
 | Copia en GitHub Pages | https://feliperpovera.github.io/wannago/ |
 
 Contexto del cliente, manual de marca y pendientes: [docs/CONTEXTO.md](docs/CONTEXTO.md).
 
 ---
+
+## Panel en WordPress (desde 2026-12-03)
+
+El panel vive en WordPress (`cms.wannago.com.co`, sitio aparte en Hostinger) con el plugin `wordpress/wannago-panel`: es el mismo panel de antes, pero guarda en WordPress en vez de Supabase. WordPress solo guarda el contenido; la web sigue siendo estática y la arma GitHub.
+
+- Entrar: https://cms.wannago.com.co/wp-admin → menú **Wanna Go**. Las editoras (rol Editor) entran directo al panel.
+- «Publicar cambios» necesita el token de GitHub en **Wanna Go → Conexión** (fine-grained, solo este repositorio, *Contents: Read and write*).
+- La construcción lee `https://cms.wannago.com.co/wp-json/wannago/v1/contenido` porque existe la variable `WORDPRESS_URL` en GitHub. Si se borra esa variable, vuelve a leer de Supabase.
+- Actualizar el plugin: `npm run plugin` y subir `wordpress/wannago-panel.zip` en WordPress → Plugins → Añadir → Subir (no borra el contenido).
+
+Lo de abajo describe el esquema original con Supabase, que queda como respaldo.
 
 ## Cómo funciona
 

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Wanna Go · Panel
  * Description: Panel para editar wannago.com.co (textos, fotos, viajes, destinos y blog) y publicar los cambios. WordPress solo guarda el contenido: la web la arma GitHub y la sube a Hostinger.
- * Version: 1.0.0
+ * Version: 1.0.1
  * Requires PHP: 7.4
  * Author: Wanna Go Colombia
  */
@@ -13,7 +13,7 @@
 
 defined('ABSPATH') || exit;
 
-const WG_VERSION = '1.0.0';
+const WG_VERSION = '1.0.1';
 const WG_TABLAS = ['paginas', 'temporadas', 'cuadros', 'destinos', 'blog', 'publicaciones', 'solicitudes'];
 const WG_EDITABLES = ['paginas', 'temporadas', 'destinos', 'blog'];
 const WG_PERMISO = 'edit_pages'; // editores y administradores
@@ -225,7 +225,8 @@ add_filter('login_redirect', function ($a, $pedido, $usuario) {
 
 function wg_pantalla_conexion() {
 	if (isset($_POST['wg_guardar']) && check_admin_referer('wg_conexion')) {
-		if (!empty($_POST['wg_github_token'])) update_option('wg_github_token', sanitize_text_field(wp_unslash($_POST['wg_github_token'])), false);
+		$token = trim(sanitize_text_field(wp_unslash($_POST['wg_github_token'] ?? '')));
+		if ($token !== '') update_option('wg_github_token', $token, false);
 		update_option('wg_github_repo', sanitize_text_field(wp_unslash($_POST['wg_github_repo'] ?? '')), false);
 		update_option('wg_sitio', esc_url_raw(wp_unslash($_POST['wg_sitio'] ?? '')), false);
 		echo '<div class="notice notice-success"><p>Guardado.</p></div>';
@@ -239,8 +240,8 @@ function wg_pantalla_conexion() {
 			<?php wp_nonce_field('wg_conexion'); ?>
 			<table class="form-table">
 				<tr><th><label for="wg_github_token">Token de GitHub</label></th>
-					<td><input type="password" id="wg_github_token" name="wg_github_token" class="regular-text" autocomplete="off" placeholder="<?php echo $hay ? 'Guardado (escribe uno nuevo para cambiarlo)' : 'github_pat_…'; ?>">
-					<p class="description">Token fine-grained solo del repositorio, con permiso <b>Contents: Read and write</b>.</p></td></tr>
+					<td><input type="text" id="wg_github_token" name="wg_github_token" class="regular-text code" autocomplete="off" spellcheck="false" data-1p-ignore data-lpignore="true" placeholder="<?php echo $hay ? 'Guardado (escribe uno nuevo para cambiarlo)' : 'github_pat_…'; ?>">
+					<p class="description">Token fine-grained de la cuenta <b>dueña del repositorio</b>, solo de ese repositorio, con permiso <b>Contents: Read and write</b>.<?php if ($hay) echo ' Guardado: termina en <code>' . esc_html(substr(get_option('wg_github_token'), -4)) . '</code>.'; ?></p></td></tr>
 				<tr><th><label for="wg_github_repo">Repositorio</label></th>
 					<td><input id="wg_github_repo" name="wg_github_repo" class="regular-text" value="<?php echo esc_attr(get_option('wg_github_repo', 'feliperpovera/wannago')); ?>"></td></tr>
 				<tr><th><label for="wg_sitio">Dirección de la web</label></th>
